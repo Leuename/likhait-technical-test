@@ -5,8 +5,26 @@ RSpec.describe "Api::Expenses", type: :request do
   let!(:transport_category) { Category.create!(name: "Transport") }
 
   describe "GET /api/expenses" do
-  let!(:expense1) { Expense.create!(description: "Lunch", amount: 100.00, category: food_category, date: Date.today) }
-  let!(:expense2) { Expense.create!(description: "Taxi", amount: 50.00, category: transport_category, date: Date.today) }
+    let!(:expense1) do
+      Expense.create!(
+        description: "Lunch",
+        amount: 100.00,
+        category: food_category,
+        date: Date.current,
+        created_at: 1.day.ago,
+        updated_at: 1.day.ago
+      )
+    end
+    let!(:expense2) do
+      Expense.create!(
+        description: "Taxi",
+        amount: 50.00,
+        category: transport_category,
+        date: Date.yesterday,
+        created_at: Time.current,
+        updated_at: Time.current
+      )
+    end
 
     it "returns all expenses with category information" do
       get "/api/expenses"
@@ -16,12 +34,36 @@ RSpec.describe "Api::Expenses", type: :request do
       expect(json.length).to eq(2)
     end
 
-    it "returns expenses in descending order by created_at" do
+    it "returns expenses in descending order by date" do
       get "/api/expenses"
 
       json = JSON.parse(response.body)
-      expect(json.first["id"]).to eq(expense2.id)
-      expect(json.last["id"]).to eq(expense1.id)
+      expect(json.first["id"]).to eq(expense1.id)
+      expect(json.last["id"]).to eq(expense2.id)
+    end
+
+    it "filters expenses by expense date month" do
+      may_expense = Expense.create!(
+        description: "May expense",
+        amount: 75.00,
+        category: food_category,
+        date: Date.new(2026, 5, 15),
+        created_at: Time.zone.local(2026, 4, 30),
+        updated_at: Time.zone.local(2026, 4, 30)
+      )
+      Expense.create!(
+        description: "April expense",
+        amount: 25.00,
+        category: transport_category,
+        date: Date.new(2026, 4, 30),
+        created_at: Time.zone.local(2026, 5, 1),
+        updated_at: Time.zone.local(2026, 5, 1)
+      )
+
+      get "/api/expenses", params: { year: 2026, month: 5 }
+
+      json = JSON.parse(response.body)
+      expect(json.map { |expense| expense["id"] }).to eq([ may_expense.id ])
     end
   end
 
@@ -46,7 +88,7 @@ RSpec.describe "Api::Expenses", type: :request do
         expect(response).to have_http_status(:created)
         json = JSON.parse(response.body)
         expect(json["description"]).to eq("Team Lunch")
-        expect(json["amount"]).to eq("150.5")
+        expect(json["amount"]).to eq(150.5)
       end
     end
 
